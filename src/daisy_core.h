@@ -22,7 +22,7 @@
 /** Macro for area of memory that is configured as cacheless
 This should be used primarily for DMA buffers, and the like.
 */
-#define DMA_BUFFER_MEM_SECTION __attribute__((section(".sram1_bss")))
+#define DMA_BUFFER_MEM_SECTION  __attribute__((section(".sram1_bss"), aligned(32)))
 /** 
 THE DTCM RAM section is also non-cached. However, is not suitable 
 for DMA transfers. Performance is on par with internal SRAM w/ 

@@ -136,6 +136,20 @@ SECTIONS
 		PROVIDE(__dtcmram_bss_end__ = _edtcmram_bss);
 	} > DTCMRAM
 
+	.itcmram_bss (NOLOAD) :
+	{
+		. = ALIGN(4);
+		_sitcmram_bss = .;
+
+		PROVIDE(__itcmram_bss_start__ = _sitcmram_bss);
+		*(.itcmram_bss)
+		*(.itcmram_bss*)
+		. = ALIGN(4);
+		_eitcmram_bss = .;
+
+		PROVIDE(__itcmram_bss_end__ = _eitcmram_bss);
+	} > ITCMRAM
+
 	.sram1_bss (NOLOAD) :
 	{
 		. = ALIGN(4);
@@ -149,6 +163,21 @@ SECTIONS
 
 		PROVIDE(__sram1_bss_end__ = _esram1_bss);
 	} > RAM_D2
+
+  	.sram2_bss (NOLOAD) :
+ 	{
+    		. = ALIGN(4);
+    		_ssram2_bss = .;
+
+    		PROVIDE(__sram2_bss_start__ = _sram2_bss);
+    		*(.sram2_bss)
+    		*(.sram2_bss*)
+    		*(COMMON)
+    		. = ALIGN(4);
+    		_esram2_bss = .;
+
+    		PROVIDE(__sram2_bss_end__ = _esram2_bss);
+  	} > RAM_D3
 
 	/*
 	.sdram_text :
