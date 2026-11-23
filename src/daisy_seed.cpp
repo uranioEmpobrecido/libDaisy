@@ -127,7 +127,9 @@ void DaisySeed::Init(bool boost)
     {
         led.Init(led.GetConfig());
         testpoint.Init(testpoint.GetConfig());
-        sdram_handle.Init();
+        sdram_handle.Init(IsCoreBoard()
+                              ? SdramHandle::Device::SDRAM_32MB_16BIT
+                              : SdramHandle::Device::SDRAM_64MB_32BIT);
     }
 
     ConfigureAudio();
@@ -336,6 +338,23 @@ void DaisySeed::ConfigureDac()
     //    cfg.mode       = DacHandle::Config::Mode::POLLING;
     //    cfg.chn        = DacHandle::Config::Channel::BOTH;
     //    dac.Init(cfg);
+}
+
+bool DaisySeed::IsCoreBoard()
+{
+    /** NANO-CoreBoard identification:
+     *  * PD4 tied to gnd, as on the Daisy Seed 2 DFM
+     *  * PD7 tied to gnd as well (not connected on Electrosmith boards)
+     */
+    GPIO dfm_gpio, core_gpio;
+    dfm_gpio.Init(Pin(PORTD, 4), GPIO::Mode::INPUT, GPIO::Pull::PULLUP);
+    core_gpio.Init(Pin(PORTD, 7), GPIO::Mode::INPUT, GPIO::Pull::PULLUP);
+    // Give the pull-ups time to settle on pins that are left floating
+    System::Delay(1);
+    bool is_core = !dfm_gpio.Read() && !core_gpio.Read();
+    // Release PD7 so the pull-up does not keep feeding current into ground
+    core_gpio.DeInit();
+    return is_core;
 }
 
 DaisySeed::BoardVersion DaisySeed::CheckBoardVersion()

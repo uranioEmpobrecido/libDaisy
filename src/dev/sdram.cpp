@@ -19,6 +19,7 @@
 // RC = 10 ticks at 166
 
 //#include "fmc.h"
+#define SDRAM_MODEREG_BURST_LENGTH_1 (0)
 #define SDRAM_MODEREG_BURST_LENGTH_2 ((1 << 0))
 #define SDRAM_MODEREG_BURST_LENGTH_4 ((1 << 1))
 
@@ -34,13 +35,26 @@
 typedef struct
 {
     uint8_t             board;
+    SdramHandle::Device device;
     SDRAM_HandleTypeDef hsdram;
 } dsy_sdram_t;
 
 static dsy_sdram_t dsy_sdram;
 
-SdramHandle::Result SdramHandle::Init()
+/** true when the 16-bit / 32MB memory of the NANO-CoreBoard is selected */
+static inline bool Is16Bit()
 {
+    return dsy_sdram.device == SdramHandle::Device::SDRAM_32MB_16BIT;
+}
+
+uint32_t SdramHandle::GetSize()
+{
+    return Is16Bit() ? 0x2000000 : 0x4000000;
+}
+
+SdramHandle::Result SdramHandle::Init(Device device)
+{
+    dsy_sdram.device = device;
     if(PeriphInit() != Result::OK)
     {
         return Result::ERR;
@@ -73,7 +87,9 @@ SdramHandle::Result SdramHandle::PeriphInit()
     dsy_sdram.hsdram.Init.SDBank             = FMC_SDRAM_BANK1;
     dsy_sdram.hsdram.Init.ColumnBitsNumber   = FMC_SDRAM_COLUMN_BITS_NUM_9;
     dsy_sdram.hsdram.Init.RowBitsNumber      = FMC_SDRAM_ROW_BITS_NUM_13;
-    dsy_sdram.hsdram.Init.MemoryDataWidth    = FMC_SDRAM_MEM_BUS_WIDTH_32;
+    dsy_sdram.hsdram.Init.MemoryDataWidth    = Is16Bit()
+                                                   ? FMC_SDRAM_MEM_BUS_WIDTH_16
+                                                   : FMC_SDRAM_MEM_BUS_WIDTH_32;
     dsy_sdram.hsdram.Init.InternalBankNumber = FMC_SDRAM_INTERN_BANKS_NUM_4;
     dsy_sdram.hsdram.Init.CASLatency         = FMC_SDRAM_CAS_LATENCY_3;
     dsy_sdram.hsdram.Init.WriteProtection = FMC_SDRAM_WRITE_PROTECTION_DISABLE;
@@ -88,6 +104,13 @@ SdramHandle::Result SdramHandle::PeriphInit()
     SdramTiming.WriteRecoveryTime    = 3;
     SdramTiming.RPDelay              = 16;
     SdramTiming.RCDDelay             = 10; // started at 2
+    if(Is16Bit())
+    {
+        // W9825G6KB-6 at 100MHz (10ns per cycle):
+        // tXSR = 72ns -> 8 cycles, tRAS = 42ns -> 5 cycles
+        SdramTiming.ExitSelfRefreshDelay = 8;
+        SdramTiming.SelfRefreshTime      = 5;
+    }
     //    SdramTiming.LoadToActiveDelay = 16;
     //    SdramTiming.ExitSelfRefreshDelay = 16;
     //    SdramTiming.SelfRefreshTime = 16;
@@ -141,7 +164,10 @@ SdramHandle::Result SdramHandle::DeviceInit()
     HAL_SDRAM_SendCommand(&dsy_sdram.hsdram, &Command, 0x1000);
 
     /* Step 7: Program the external memory mode register */
-    tmpmrd = (uint32_t)SDRAM_MODEREG_BURST_LENGTH_4
+    // The STM32 reference manual requires burst length 1 in the mode register.
+    // The 32-bit path keeps the value libDaisy has always used.
+    tmpmrd = (uint32_t)(Is16Bit() ? SDRAM_MODEREG_BURST_LENGTH_1
+                                  : SDRAM_MODEREG_BURST_LENGTH_4)
              | SDRAM_MODEREG_BURST_TYPE_SEQUENTIAL | SDRAM_MODEREG_CAS_LATENCY_3
              | SDRAM_MODEREG_WRITEBURST_MODE_SINGLE;
     //SDRAM_MODEREG_OPERATING_MODE_STANDARD | // Used in example, but can't find reference except for "Test Mode"
@@ -155,7 +181,15 @@ SdramHandle::Result SdramHandle::DeviceInit()
     HAL_SDRAM_SendCommand(&dsy_sdram.hsdram, &Command, 0x1000);
 
     //HAL_SDRAM_ProgramRefreshRate(hsdram, 0x56A - 20);
-    HAL_SDRAM_ProgramRefreshRate(&dsy_sdram.hsdram, 0x81A - 20);
+    if(Is16Bit())
+    {
+        // 8192 rows every 64ms at 100MHz: (64ms / 8192) * 100MHz - 20 = 761
+        HAL_SDRAM_ProgramRefreshRate(&dsy_sdram.hsdram, 761);
+    }
+    else
+    {
+        HAL_SDRAM_ProgramRefreshRate(&dsy_sdram.hsdram, 0x81A - 20);
+    }
     return Result::OK;
 }
 
@@ -303,12 +337,18 @@ static void HAL_FMC_MspInit(void)
     GPIO_InitStruct.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
     GPIO_InitStruct.Alternate = GPIO_AF12_FMC;
 
-    HAL_GPIO_Init(GPIOI, &GPIO_InitStruct);
+    // Port I only carries D24-D31 and NBL2/NBL3: unused on a 16-bit bus
+    if(!Is16Bit())
+        HAL_GPIO_Init(GPIOI, &GPIO_InitStruct);
 
     /* GPIO_InitStruct */
     GPIO_InitStruct.Pin = GPIO_PIN_15 | GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_2
                           | GPIO_PIN_3 | GPIO_PIN_12 | GPIO_PIN_11 | GPIO_PIN_10
                           | GPIO_PIN_8 | GPIO_PIN_9;
+    // On a 16-bit bus only SDCKE0 (PH2) and SDNE0 (PH3) are needed here;
+    // PH8-PH15 are D16-D23
+    if(Is16Bit())
+        GPIO_InitStruct.Pin = GPIO_PIN_2 | GPIO_PIN_3;
     GPIO_InitStruct.Mode      = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull      = GPIO_NOPULL;
     GPIO_InitStruct.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;

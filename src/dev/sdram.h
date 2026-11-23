@@ -89,9 +89,25 @@ class SdramHandle
         ERR, /**< & */
     };
 
-    /** Initializes the SDRAM peripheral */
-    Result Init();
+    /** SDRAM fitted on the board */
+    enum class Device
+    {
+        /** 64MB, 32-bit data bus (AS4C16M32MSA / IS42S32160).
+         *  Electrosmith boards: Daisy Seed, Seed2 DFM, Patch SM. */
+        SDRAM_64MB_32BIT,
+        /** 32MB, 16-bit data bus (W9825G6KB / IS42S16160J).
+         *  NANO-CoreBoard. */
+        SDRAM_32MB_16BIT,
+    };
+
+    /** Initializes the SDRAM peripheral
+     *  \param device memory fitted on the board. Defaults to the
+     *         Electrosmith 64MB / 32-bit part, so existing code is unaffected. */
+    Result Init(Device device = Device::SDRAM_64MB_32BIT);
     Result DeInit();
+
+    /** Size in bytes of the memory selected in the last call to Init() */
+    static uint32_t GetSize();
 
   private:
     Result PeriphInit();

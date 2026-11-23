@@ -173,6 +173,12 @@ class DaisySeed
     /** Returns the BoardVersion detected during intiialization */
     BoardVersion CheckBoardVersion();
 
+    /** Returns true when running on a NANO-CoreBoard.
+     *  The CoreBoard reports itself as DAISY_SEED_2_DFM (same codec and
+     *  pinout) and additionally ties PD7 to ground. It carries a
+     *  32MB / 16-bit SDRAM instead of the 64MB / 32-bit one. */
+    bool IsCoreBoard();
+
 
   private:
     /** Local shorthand for debug log destination
